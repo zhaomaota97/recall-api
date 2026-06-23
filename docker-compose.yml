@@ -1,7 +1,6 @@
 services:
   recall-api:
-    build: .
-    image: recall-api:latest
+    image: crpi-5sbpw8dtxtotjjw4-vpc.cn-shanghai.personal.cr.aliyuncs.com/zhaomaota/recall-api:latest
     container_name: recall-api
     restart: unless-stopped
     env_file:
