@@ -1,0 +1,16 @@
+services:
+  recall-api:
+    build: .
+    image: recall-api:latest
+    container_name: recall-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8086:3000"
+    networks:
+      - platform-net
+
+networks:
+  platform-net:
+    external: true

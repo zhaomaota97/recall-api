@@ -1,0 +1,9 @@
+{
+  "name": "recall-api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jose": "^5.9.6",
+    "pg": "^8.13.1"
+  }
+}
