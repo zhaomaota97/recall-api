@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { jwtVerify, createRemoteJWKSet } from 'jose'
 import pg from 'pg'
+import { sendSmsCode, verifySmsCode, refreshTokens, describeIdToken } from './logto-flow.mjs'
 
 /**
  * recall 后端（新标准）
@@ -226,6 +227,52 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain', ...corsHeaders(req.headers.origin) })
     return res.end('ok')
   }
+  // ── 手机验证码登录（App 自带 UI，后端走 Logto Experience API）──
+  if (path === '/auth/sms/send' && req.method === 'POST') {
+    const b = await readBody(req)
+    let p = {}
+    try { p = JSON.parse(b || '{}') } catch { return send(req, res, 400, { error: 'bad json' }) }
+    try {
+      const r = await sendSmsCode(p.phone)
+      return send(req, res, 200, { flowId: r.flowId, phone: r.phone })
+    } catch (e) {
+      return send(req, res, 400, { error: e.message })
+    }
+  }
+  if (path === '/auth/sms/verify' && req.method === 'POST') {
+    const b = await readBody(req)
+    let p = {}
+    try { p = JSON.parse(b || '{}') } catch { return send(req, res, 400, { error: 'bad json' }) }
+    try {
+      const tokens = await verifySmsCode(p.flowId, p.code)
+      const username = await describeIdToken(tokens.id_token || '')
+      return send(req, res, 200, {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token || null,
+        expiresIn: tokens.expires_in || 3600,
+        username: username || p.phone || '',
+      })
+    } catch (e) {
+      return send(req, res, 401, { error: e.message })
+    }
+  }
+  if (path === '/auth/refresh' && req.method === 'POST') {
+    const b = await readBody(req)
+    let p = {}
+    try { p = JSON.parse(b || '{}') } catch { return send(req, res, 400, { error: 'bad json' }) }
+    if (!p.refreshToken) return send(req, res, 400, { error: 'missing refreshToken' })
+    try {
+      const tokens = await refreshTokens(p.refreshToken)
+      return send(req, res, 200, {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token || p.refreshToken,
+        expiresIn: tokens.expires_in || 3600,
+      })
+    } catch (e) {
+      return send(req, res, 401, { error: e.message })
+    }
+  }
+
   if (path === '/me' && req.method === 'GET') {
     const u = await requireUser(req, res)
     if (u) return handleMe(req, res, u)
