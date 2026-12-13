@@ -167,6 +167,7 @@ export async function sendSmsCode(phoneInput) {
     return { flowId: regFlowId, phone, isNewUser: true }
   }
   f.verificationId = data.verificationId || data.id
+  f.needsIdentification = true
   if (!f.verificationId) {
     flows.delete(flowId)
     throw new Error('验证码发送成功但未拿到 verificationId')
@@ -195,12 +196,47 @@ export async function verifySmsCode(flowId, code) {
   return result
 }
 
+/** 跟随 Logto 的重定向链拿 authorization code（可能经过 /consent） */
+async function resolveCode(f, redirectTo) {
+  let current = redirectTo
+  for (let i = 0; i < 8; i++) {
+    const res = await call(f.jar, current, { method: 'GET' })
+    const location = res.headers.get('location') || ''
+    if (!location) return null
+    const code = new URL(location, LOGTO).searchParams.get('code')
+    if (code) return code
+    if (location.includes('/consent')) {
+      const consentRes = await call(f.jar, `${LOGTO}/api/interaction/consent`, {
+        method: 'POST',
+        body: {},
+        headers: { origin: LOGTO },
+      })
+      if (!consentRes.ok) throw new Error((await readJson(consentRes)).message || '授权确认失败')
+      current = (await readJson(consentRes)).redirectTo
+      if (!current) return null
+      continue
+    }
+    current = location.startsWith('http') ? location : `${LOGTO}${location}`
+  }
+  return null
+}
+
 /** submit 拿 code，再换 token；新用户会自动走注册 */
 async function submitAndExchange(f) {
+  // 密码登录：submit 前要先把 verificationId 交给 identification
+  if (f.needsIdentification) {
+    const identRes = await call(f.jar, `${LOGTO}/api/experience/identification`, {
+      method: 'POST',
+      body: { verificationId: f.verificationId },
+      headers: { origin: LOGTO },
+    })
+    if (!identRes.ok) throw new Error((await readJson(identRes)).message || '识别账号失败')
+  }
+
   const doSubmit = async () =>
     call(f.jar, `${LOGTO}/api/experience/submit`, {
       method: 'POST',
-      body: { verificationId: f.verificationId },
+      body: {},
       headers: { origin: LOGTO },
     })
 
@@ -236,8 +272,7 @@ async function submitAndExchange(f) {
     throw new Error(data.message || '登录未完成（submit 失败）')
   }
 
-  const redirect = new URL(data.redirectTo)
-  const code = redirect.searchParams.get('code')
+  const code = await resolveCode(f, data.redirectTo)
   if (!code) throw new Error('未拿到授权码')
 
   const tokenRes = await fetch(`${LOGTO}/oidc/token`, {
@@ -316,6 +351,7 @@ export async function loginWithPassword(identifierValue, password, identifierTyp
     throw new Error(msg || `登录失败: ${res.status}`)
   }
   f.verificationId = data.verificationId || data.id
+  f.needsIdentification = true
   if (!f.verificationId) {
     flows.delete(flowId)
     throw new Error('校验通过但未拿到 verificationId')
