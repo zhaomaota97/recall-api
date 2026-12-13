@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { jwtVerify, createRemoteJWKSet } from 'jose'
 import pg from 'pg'
-import { sendSmsCode, verifySmsCode, refreshTokens, describeIdToken } from './logto-flow.mjs'
+import { sendSmsCode, verifySmsCode, refreshTokens, describeIdToken, loginWithPassword } from './logto-flow.mjs'
 
 /**
  * recall 后端（新标准）
@@ -251,6 +251,25 @@ const server = createServer(async (req, res) => {
         refreshToken: tokens.refresh_token || null,
         expiresIn: tokens.expires_in || 3600,
         username: username || p.phone || '',
+      })
+    } catch (e) {
+      return send(req, res, 401, { error: e.message })
+    }
+  }
+
+  // ── 账号密码登录 ──
+  if (path === '/auth/password/login' && req.method === 'POST') {
+    const b = await readBody(req)
+    let p = {}
+    try { p = JSON.parse(b || '{}') } catch { return send(req, res, 400, { error: 'bad json' }) }
+    try {
+      const tokens = await loginWithPassword(p.identifier, p.password, p.identifierType || 'username')
+      const username = await describeIdToken(tokens.id_token || '')
+      return send(req, res, 200, {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token || null,
+        expiresIn: tokens.expires_in || 3600,
+        username: username || p.identifier || '',
       })
     } catch (e) {
       return send(req, res, 401, { error: e.message })

@@ -291,3 +291,36 @@ export async function describeIdToken(idToken) {
     return ''
   }
 }
+
+/** 步骤 3（密码版）：账号密码校验 */
+export async function loginWithPassword(identifierValue, password, identifierType = 'username') {
+  const value = String(identifierValue || '').trim()
+  if (!value) throw new Error('请输入账号')
+  if (!password) throw new Error('请输入密码')
+
+  const flowId = await startFlow('SignIn')
+  const f = pickFlow(flowId)
+  const identifier = { type: identifierType, value }
+  f.phone = value
+
+  const res = await call(f.jar, `${LOGTO}/api/experience/verification/password`, {
+    method: 'POST',
+    body: { identifier, password },
+    headers: { origin: LOGTO },
+  })
+  const data = await readJson(res)
+  if (!res.ok) {
+    flows.delete(flowId)
+    const msg = String(data.message || '')
+    if (/invalid|incorrect|wrong|not.?match/i.test(msg)) throw new Error('账号或密码不正确')
+    throw new Error(msg || `登录失败: ${res.status}`)
+  }
+  f.verificationId = data.verificationId || data.id
+  if (!f.verificationId) {
+    flows.delete(flowId)
+    throw new Error('校验通过但未拿到 verificationId')
+  }
+  const tokens = await submitAndExchange(f)
+  flows.delete(flowId)
+  return tokens
+}
