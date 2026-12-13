@@ -99,7 +99,7 @@ async function startFlow(interactionEvent = 'SignIn') {
   }
 
   const flowId = randomUUID()
-  flows.set(flowId, { jar, state, verifier, phone: null, verificationId: null, createdAt: Date.now() })
+  flows.set(flowId, { jar, state, verifier, phone: null, verificationId: null, interactionEvent, createdAt: Date.now() })
   return flowId
 }
 
