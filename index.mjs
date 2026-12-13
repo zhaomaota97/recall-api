@@ -107,6 +107,8 @@ async function parseClip(text, sub) {
       model: CHAT_MODEL,
       messages: [{ role: 'user', content: PARSE_PROMPT(text.slice(0, 6000)) }],
       response_format: { type: 'json_object' },
+      // 结构化抽取不需要推理链：关掉思考模式，输出 token 从 ~790 降到 ~45（便宜约 17 倍）
+      thinking: { type: 'disabled' },
       temperature: 0.3,
       max_tokens: 800,
     }),
