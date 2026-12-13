@@ -66,11 +66,34 @@ function send(req, res, status, obj) {
 }
 
 // ── 鉴权：Logto access token → sub ──
+// 不透明 token（Experience API 登录拿到的那种）用 Logto 的 userinfo 校验，结果缓存 5 分钟
+const opaqueCache = new Map()
+
+async function verifyOpaque(tok) {
+  const hit = opaqueCache.get(tok)
+  if (hit && hit.exp > Date.now()) return hit.claims
+  const res = await fetch(`${LOGTO_ISSUER.replace(/\/oidc$/, '')}/oidc/me`, {
+    headers: { Authorization: `Bearer ${tok}` },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) throw new Error('token 已失效')
+  const info = await res.json()
+  const claims = { sub: String(info.sub || ''), username: info.username || info.preferred_username }
+  if (opaqueCache.size > 500) opaqueCache.clear()
+  opaqueCache.set(tok, { claims, exp: Date.now() + 300_000 })
+  return claims
+}
+
 async function requireUser(req, res) {
   const h = req.headers['authorization'] || ''
   const tok = h.startsWith('Bearer ') ? h.slice(7) : ''
   if (!tok) { send(req, res, 401, { error: '未登录' }); return null }
   try {
+    if (tok.split('.').length !== 3) {
+      const claims = await verifyOpaque(tok)
+      if (!claims.sub) { send(req, res, 401, { error: 'token 缺少 sub' }); return null }
+      return claims
+    }
     const { payload } = await jwtVerify(tok, jwks, { issuer: LOGTO_ISSUER, audience: API_RESOURCE })
     const sub = String(payload.sub || '')
     if (!sub) { send(req, res, 401, { error: 'token 缺少 sub' }); return null }
