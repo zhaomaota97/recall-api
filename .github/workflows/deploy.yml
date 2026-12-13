@@ -1,50 +1,22 @@
-name: Build and Deploy
+name: deploy
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+# recall 后端：Logto access token 鉴权 + 平台 Postgres + 统一 LLM 网关
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Log in to Aliyun ACR
-        uses: docker/login-action@v3
-        with:
-          registry: crpi-5sbpw8dtxtotjjw4.cn-shanghai.personal.cr.aliyuncs.com
-          username: ${{ secrets.ACR_USERNAME }}
-          password: ${{ secrets.ACR_PASSWORD }}
-      - name: Build & push image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: crpi-5sbpw8dtxtotjjw4.cn-shanghai.personal.cr.aliyuncs.com/zhaomaota/recall-api:latest
-
   deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Copy compose to ECS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.ECS_HOST }}
-          username: ${{ secrets.ECS_USER }}
-          key: ${{ secrets.ECS_SSH_KEY }}
-          source: docker-compose.yml
-          target: /opt/recall-api
-      - name: Pull & restart on ECS
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.ECS_HOST }}
-          username: ${{ secrets.ECS_USER }}
-          key: ${{ secrets.ECS_SSH_KEY }}
-          command_timeout: 30m
-          script: |
-            set -e
-            cd /opt/recall-api
-            docker compose pull
-            docker compose up -d
-            docker image prune -f
+    uses: zhaomaota97/focus-infra/.github/workflows/deploy-app.yml@v2
+    with:
+      app: recall-api
+      type: docker
+      domain: recall-api.focus.beer
+      port: 3000
+      health_path: /healthz
+      memory_limit: 128m
+      transport: ssh
+      use_env_file: true
+      data_network: true
+    secrets: inherit

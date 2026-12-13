@@ -1,8 +1,4 @@
+﻿.env
 node_modules/
-.env
-.env.*
 dist/
 *.log
-CREDENTIALS.txt
-*GATEWAY_TOKEN*
-.jwt_secret
