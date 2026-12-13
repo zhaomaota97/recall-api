@@ -131,15 +131,40 @@ export async function sendSmsCode(phoneInput) {
   f.phone = phone
 
   const identifier = { type: 'phone', value: phone }
-  const res = await call(f.jar, `${LOGTO}/api/experience/verification/verification-code`, {
-    method: 'POST',
-    body: { identifier },
-    headers: { origin: LOGTO },
-  })
-  const data = await readJson(res)
+  const sendCode = (flow, event) =>
+    call(flow.jar, `${LOGTO}/api/experience/verification/verification-code`, {
+      method: 'POST',
+      body: { identifier, interactionEvent: event },
+      headers: { origin: LOGTO },
+    })
+
+  let res = await sendCode(f, 'SignIn')
+  let data = await readJson(res)
+
+  // 未注册手机号：Logto 拒绝 SignIn 时改用 Register 流程（注册后自动登录）
   if (!res.ok) {
+    const msg = String(data.message || '')
+    const needsRegister = /not.?exist|not.?found|user_not_exist/i.test(msg) || data?.code === 'user.user_not_exist'
+    if (!needsRegister) {
+      flows.delete(flowId)
+      throw new Error(msg || `发送验证码失败: ${res.status}`)
+    }
     flows.delete(flowId)
-    throw new Error(data.message || `发送验证码失败: ${res.status}`)
+    const regFlowId = await startFlow('Register')
+    const rf = pickFlow(regFlowId)
+    rf.phone = phone
+    res = await sendCode(rf, 'Register')
+    data = await readJson(res)
+    if (!res.ok) {
+      flows.delete(regFlowId)
+      throw new Error(data.message || `发送验证码失败: ${res.status}`)
+    }
+    rf.verificationId = data.verificationId || data.id
+    if (!rf.verificationId) {
+      flows.delete(regFlowId)
+      throw new Error('验证码发送成功但未拿到 verificationId')
+    }
+    return { flowId: regFlowId, phone, isNewUser: true }
   }
   f.verificationId = data.verificationId || data.id
   if (!f.verificationId) {
