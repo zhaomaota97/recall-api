@@ -25,6 +25,19 @@ const SCOPE = process.env.LOGTO_SCOPE || 'openid profile offline_access'
 const OIDC_ISSUER = (process.env.LOGTO_ISSUER || `${LOGTO}/oidc`).replace(/\/$/, '')
 const OIDC_JWKS = process.env.LOGTO_JWKS || `${LOGTO}/oidc/jwks`
 
+
+/** 把 Logto 的英文错误翻译成中文 */
+function friendly(message) {
+  const text = String(message || '').trim()
+  if (!text) return ''
+  const s = text.toLowerCase()
+  if (s.includes('identifier not found') || s.includes('identifier_not_found')) return '登录信息已失效，请重新获取验证码'
+  if (s.includes('incorrect account or password') || s.includes('invalid_credentials')) return '账号或密码不正确'
+  if (s.includes('verification code') && (s.includes('expired') || s.includes('invalid'))) return '验证码不正确或已过期'
+  if (s.includes('session not found') || s.includes('session_not_found')) return '登录会话已过期，请重新操作'
+  return ''
+}
+
 const FLOW_TTL_MS = 5 * 60 * 1000
 const flows = new Map() // flowId -> { jar, state, verifier, verificationId, phone, createdAt }
 
@@ -224,13 +237,14 @@ async function resolveCode(f, redirectTo) {
 /** submit 拿 code，再换 token；新用户会自动走注册 */
 async function submitAndExchange(f) {
   // 密码登录：submit 前要先把 verificationId 交给 identification
-  if (f.needsIdentification) {
-    const identRes = await call(f.jar, `${LOGTO}/api/experience/identification`, {
-      method: 'POST',
-      body: { verificationId: f.verificationId },
-      headers: { origin: LOGTO },
-    })
-    if (!identRes.ok) throw new Error((await readJson(identRes)).message || '识别账号失败')
+  // submit 前必须把 verificationId 交给 identification（验证码和密码两条路都需要）
+  const identRes = await call(f.jar, `${LOGTO}/api/experience/identification`, {
+    method: 'POST',
+    body: { verificationId: f.verificationId },
+    headers: { origin: LOGTO },
+  })
+  if (!identRes.ok && identRes.status !== 409) {
+    throw new Error(friendly((await readJson(identRes)).message) || '识别账号失败')
   }
 
   const doSubmit = async () =>
