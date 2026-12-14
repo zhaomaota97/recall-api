@@ -129,10 +129,14 @@ function pickFlow(flowId) {
 /** 手机号规整：这个 Logto 租户只接受**裸号码**（CN 就是 11 位，不带 +86，带 + 会被正则拒） */
 export function normalizePhone(input) {
   const s = String(input || '').replace(/[\s-]/g, '')
-  if (/^1\d{10}$/.test(s)) return s
+  // 两个坑（实测）：
+  //  - 带 `+` 会被 Logto 的 Zod 正则拒掉（guard.invalid_input）
+  //  - Logto 里 primary_phone 存的是 `86` + 11 位，用裸 11 位发码虽 200，但 submit 报"识别不到账号"
   const cn = s.match(/^\+?86(1\d{10})$/)
-  if (cn) return cn[1]
-  if (/^\+\d{6,15}$/.test(s)) return s
+  if (cn) return `86${cn[1]}`
+  if (/^1\d{10}$/.test(s)) return `86${s}`
+  if (/^\+\d{6,15}$/.test(s)) return s.slice(1)
+  if (/^\d{6,15}$/.test(s)) return s
   throw new Error('手机号格式不正确')
 }
 
