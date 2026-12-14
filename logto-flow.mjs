@@ -35,6 +35,8 @@ function friendly(message) {
   if (s.includes('incorrect account or password') || s.includes('invalid_credentials')) return '账号或密码不正确'
   if (s.includes('verification code') && (s.includes('expired') || s.includes('invalid'))) return '验证码不正确或已过期'
   if (s.includes('session not found') || s.includes('session_not_found')) return '登录会话已过期，请重新操作'
+  if (s.includes('frequency') || s.includes('business_limit') || s.includes('freq')) return '短信发送太频繁，请 1 分钟后再试'
+  if (s.includes('connector')) return '短信发送失败，请稍后重试'
   return ''
 }
 
