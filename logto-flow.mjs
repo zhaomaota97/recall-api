@@ -97,6 +97,8 @@ async function startFlow(interactionEvent = 'SignIn') {
   authUrl.searchParams.set('code_challenge', challenge)
   authUrl.searchParams.set('code_challenge_method', 'S256')
   authUrl.searchParams.set('resource', API_RESOURCE)
+  // 必须带 prompt=consent：否则 Logto 会静默剥掉 offline_access，拿不到 refresh_token
+  authUrl.searchParams.set('prompt', 'consent')
 
   const authRes = await call(jar, authUrl.toString())
   if (authRes.status !== 303 && authRes.status !== 302 && authRes.status !== 200) {
