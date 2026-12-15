@@ -3,6 +3,12 @@ name: deploy
 on:
   push:
     branches: [main]
+    # 只改文档/素材时不重新部署
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/**'
+      - '*.png'
   workflow_dispatch:
 
 # recall 后端：Logto access token 鉴权 + 平台 Postgres + 统一 LLM 网关
